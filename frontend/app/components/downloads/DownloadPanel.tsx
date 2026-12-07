@@ -1,5 +1,5 @@
 "use client"
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { ActionIcon, Affix, Button, Group, Loader, Paper, Progress, Stack, Text, Tooltip } from "@mantine/core";
 import { IconCheck, IconDownload, IconX } from "@tabler/icons-react";
 import { useTranslations } from "next-intl";
@@ -13,6 +13,8 @@ import {
 import useDownloadStore, { DownloadEntry } from "@/app/store/useDownloadStore";
 import { formatBytes } from "@/app/util/util";
 import classes from "./DownloadPanel.module.css";
+
+const subscribeNoop = () => () => {};
 
 const COMPLETED_DISMISS_MS = 10000;
 
@@ -155,8 +157,7 @@ const DownloadPanel = () => {
   const t = useTranslations("Downloads");
   const downloads = useDownloadStore((state) => state.downloads);
   // The store is restored from sessionStorage, which the server render lacks.
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useSyncExternalStore(subscribeNoop, () => true, () => false);
 
   if (!mounted || downloads.length === 0) return null;
 

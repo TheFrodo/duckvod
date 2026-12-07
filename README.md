@@ -93,11 +93,32 @@ DuckVOD besteht aus zwei Containern:
 
 Eine bereits vorhandene PostgreSQL-Instanz kann ebenfalls verwendet werden.
 
-1. Die [`docker-compose.yml`](docker-compose.yml) herunterladen.
-2. Die Umgebungsvariablen anpassen, siehe [Umgebungsvariablen](#umgebungsvariablen).
-3. `docker compose up -d` ausführen.
-4. Die konfigurierte Adresse aufrufen und mit Benutzername `admin` und Passwort `ganymede` anmelden.
+1. [`compose.yaml`](compose.yaml) und [`.env.example`](.env.example) in dasselbe Verzeichnis herunterladen.
+2. `.env.example` nach `.env` kopieren und anpassen: Twitch-Zugangsdaten eintragen, ein Datenbank-Passwort wählen und die Speicherpfade auf dem Host setzen, siehe [Umgebungsvariablen](#umgebungsvariablen). Die `.env` enthält Zugangsdaten und sollte privat bleiben.
+3. In diesem Verzeichnis `docker compose up -d` ausführen.
+4. `http://<host>:4800` aufrufen (oder den in `GANYMEDE_PORT` gesetzten Port) und mit Benutzername `admin` und Passwort `ganymede` anmelden.
 5. Das Admin-Passwort ändern _oder_ einen neuen Benutzer mit Admin-Rechten anlegen und den `admin`-Benutzer löschen.
+
+#### Umstieg von der alten `docker-compose.yml`
+
+Seit v5.1.0 werden die Einstellungen in einer `.env` gepflegt statt direkt in der Compose-Datei.
+
+- Vor dem ersten Start mit `compose.yaml` alle bisherigen Einstellungen sowie Host- und Container-Pfade in die `.env` übernehmen.
+- Projektverzeichnis, Projektname und Datenbank-Speicherpfad beibehalten, damit die vorhandenen Daten weiter genutzt werden. Wer `-p` oder `COMPOSE_PROJECT_NAME` verwendet hat, nutzt denselben Projektnamen weiter.
+- Die alte `docker-compose.yml` danach entfernen oder umbenennen. Einstellungen aus einer `docker-compose.override.yml` gehören jetzt in eine `compose.override.yaml`.
+- `DB_USER`, `DB_PASS` und `DB_NAME` in der `.env` ändern nichts an einer bereits angelegten Datenbank. Entweder die bisherigen Zugangsdaten übernehmen oder sie auch in PostgreSQL ändern.
+- Passwörter mit `$` in der `.env` in einfache Anführungszeichen setzen, z. B. `DB_PASS='pa$word'`, sonst ersetzt Compose sie als Variable.
+
+PostgreSQL ist nicht mehr auf dem Host-Port 4801 erreichbar. Wird der Zugriff vom Host benötigt, eine `compose.override.yaml` mit Port-Freigabe anlegen, am besten nur auf localhost, und die Datenbank zusätzlich ins Standard-Netzwerk hängen:
+
+```yaml
+services:
+  ganymede-db:
+    ports:
+      - "127.0.0.1:4801:5432"
+    networks:
+      - default
+```
 
 ### Aktualisieren
 
@@ -126,7 +147,7 @@ Die Images werden auf ghcr.io unter `ghcr.io/thefrodo/duckvod` veröffentlicht.
 
 Der Container kann als Nicht-Root-Benutzer laufen. Dazu die Umgebungsvariablen `PUID` und `PGID` auf den gewünschten Benutzer setzen. Mehr dazu in der [Dokumentation von linuxserver](https://docs.linuxserver.io/general/understanding-puid-and-pgid).
 
-Hinweis: Beim Start führt der Container ein `chown` auf die Config-, Temp- und Logs-Verzeichnisse aus. Das Verzeichnis `/data/videos` wird **nicht** rekursiv angepasst – es muss für den gesetzten Benutzer lesbar sein.
+Hinweis: Beim Start führt der Container ein `chown` auf die Config-, Temp- und Logs-Verzeichnisse aus. Das Videoverzeichnis (standardmäßig `/data/videos`) wird **nicht** rekursiv angepasst – es muss für den gesetzten Benutzer lesbar sein.
 
 Unterstützt der Speicher kein `chown` (z. B. NFS- oder SMB-Mounts wie TrueNAS mit NFSv4-ACLs), `SKIP_CHOWN=true` setzen. Die Verzeichnisse müssen dann bereits für den Benutzer beschreibbar sein.
 
@@ -136,7 +157,9 @@ Beim ersten Start wird eine Konfigurationsdatei erzeugt, standardmäßig unter `
 
 ### Umgebungsvariablen
 
-Die `docker-compose.yml` enthält Kommentare zu jeder Variable. Eine vollständige Liste mit Standardwerten steht in [env.go](internal/config/env.go).
+Die [`.env.example`](.env.example) beschreibt die Compose-Einstellungen und die gängigen Variablen. Eine vollständige Liste mit Standardwerten steht in [env.go](internal/config/env.go).
+
+In der Compose-Vorlage legt `GANYMEDE_PORT` den Host-Port der Weboberfläche fest (Standard `4800`). `VIDEOS_HOST_DIR`, `TEMP_HOST_DIR`, `LOGS_HOST_DIR`, `CONFIG_HOST_DIR` und `DB_HOST_DIR` bestimmen die Speicherorte auf dem Host; relative Pfade gelten ab dem Compose-Projektverzeichnis. Die zugehörigen `*_DIR`-Variablen sind die Pfade im Container. Shell-Variablen haben bei der Compose-Interpolation Vorrang vor der `.env`. PostgreSQL hängt in einem eigenen internen Netzwerk, das nur mit DuckVOD geteilt wird; DuckVOD nutzt zusätzlich das Standard-Netzwerk für Verbindungen nach außen.
 
 ##### Server
 
@@ -218,7 +241,25 @@ Die verfügbaren Sprachen liegen in [frontend/messages](frontend/messages) (`de`
 
 ## Entwicklung
 
-Für die Entwicklung ist ein [Devcontainer](https://containers.dev/) enthalten. Danach startet das [Makefile](Makefile) die Entwicklungsumgebung:
+Es gibt zwei Wege: lokal mit [mise](https://mise.jdx.dev/) und Docker Compose oder im Devcontainer.
+
+### Lokal (mise + Docker Compose)
+
+Go, Node, air, golangci-lint sowie ffmpeg/ffprobe laufen über mise direkt auf dem Rechner. PostgreSQL und die Medien-Tools für den Worker (FFmpeg, yt-dlp, TwitchDownloaderCLI) laufen in Docker Compose ([compose.dev.yml](compose.dev.yml)):
+
+```bash
+mise trust && mise install
+mise run setup    # legt .env an, startet die Dev-Datenbank, installiert Frontend-Abhängigkeiten
+mise run server   # API mit Live-Reload auf :4000
+mise run web      # Next.js-Dev-Server
+mise run worker   # Worker mit Live-Reload im Medien-Image
+```
+
+Server, Frontend und Worker jeweils in einem eigenen Terminal starten. Alle Tasks stehen in [mise.toml](mise.toml), z. B. `mise run lint`, `mise run test`, `mise run ent` und `mise run swagger`. Legt der Worker (läuft als root) Dateien unter `dev/` oder `tmp/` an, holt `mise run dev:chown` sie zurück. Eigene Anpassungen gehören in die nicht eingecheckten Dateien `mise.local.toml` und `compose.local.yml`.
+
+### Devcontainer
+
+Ein [Devcontainer](https://containers.dev/) mit allen Werkzeugen ist enthalten. Darin startet das [Makefile](Makefile) die Entwicklungsumgebung:
 
 - `make dev_server` – startet den Server
 - `make dev_worker` – startet den Worker

@@ -5,7 +5,7 @@ import { ActionIcon, Button, NumberInput, TextInput, Tooltip, Text, Divider, Che
 import { useForm } from "@mantine/form";
 import { showNotification } from "@mantine/notifications";
 import { IconPlus, IconTrash } from "@tabler/icons-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import classes from "./Watched.module.css"
 import { getTwitchCategories } from "@/app/hooks/useCategory";
 import { useDisclosure } from "@mantine/hooks";
@@ -52,8 +52,6 @@ const AdminWatchedChannelDrawerContent = ({ watchedChannel: singleWatchedChannel
   const [liveTitleRegexes, setLiveTitleRegexes] = useState<WatchedChannelTitleRegex[]>(
     watchedChannel?.edges.title_regex || []
   );
-
-  const [channelSelect, setChannelSelect] = useState<SelectOption[]>([]);
 
   const [clipMoreInfoOpened, { toggle: clipMoreInfoToggle }] = useDisclosure(false);
 
@@ -112,6 +110,25 @@ const AdminWatchedChannelDrawerContent = ({ watchedChannel: singleWatchedChannel
 
   const [twitchCategoriesLoading, setTwitchCategoriesLoading] = useState(false);
   const [formattedTwitchCategories, setFormattedTwitchCategories] = useState<SelectOption[]>([]);
+  const [categorySearch, setCategorySearch] = useState("");
+
+  // Mantine's MultiSelect has no creatable prop, so expose the typed value as an option.
+  const categoryOptions = useMemo(() => {
+    const search = categorySearch.trim();
+    const lowerSearch = search.toLowerCase();
+    // Match pasted labels too, e.g. "No Category" (value "").
+    const hasMatch = formattedTwitchCategories.some(
+      (option) =>
+        option.value.toLowerCase() === lowerSearch ||
+        option.label.toLowerCase() === lowerSearch
+    );
+    if (!search || hasMatch) return formattedTwitchCategories;
+
+    return [
+      { value: search, label: t('categoriesCreateLabel', { name: search }) },
+      ...formattedTwitchCategories,
+    ];
+  }, [categorySearch, formattedTwitchCategories, t]);
 
   const handleGetTwitchCategories = async () => {
     try {
@@ -308,20 +325,16 @@ const AdminWatchedChannelDrawerContent = ({ watchedChannel: singleWatchedChannel
 
   const { data: channels } = useFetchChannels();
 
-  useEffect(() => {
-    if (!channels) return;
-
-    // Channels that are already watched can't be added again.
+  // Derived from the channel query. Channels that are already watched
+  // can't be added again.
+  const channelSelect: SelectOption[] = useMemo(() => {
     const watchedIds = new Set((existingWatchedChannels ?? []).map((wc) => wc.edges.channel.id));
-
-    const transformedChannels: SelectOption[] = channels
+    return (channels ?? [])
       .filter((channel: Channel) => mode !== WatchedChannelEditMode.Create || !watchedIds.has(channel.id))
       .map((channel: Channel) => ({
         label: channel.name,
         value: channel.id,
       }));
-
-    setChannelSelect(transformedChannels);
   }, [channels, existingWatchedChannels, mode]);
 
   return (
@@ -672,21 +685,29 @@ const AdminWatchedChannelDrawerContent = ({ watchedChannel: singleWatchedChannel
         />
 
         <Box mt={10}>
-          {formattedTwitchCategories.length == 0 ? (
-            <Button variant="filled" color="violet" onClick={() => handleGetTwitchCategories()}
+          <MultiSelect
+            searchable
+            limit={20}
+            data={categoryOptions}
+            searchValue={categorySearch}
+            onSearchChange={setCategorySearch}
+            selectFirstOptionOnChange
+            comboboxProps={{ position: 'top', middlewares: { flip: false, shift: false } }}
+            placeholder={t('categoriesSearchPlaceholder')}
+            clearable
+            key={form.key('categories')}
+            {...form.getInputProps('categories')}
+          />
+
+          {formattedTwitchCategories.length == 0 && (
+            <Button
+              mt={5}
+              size="xs"
+              variant="subtle"
+              color="violet"
+              onClick={() => handleGetTwitchCategories()}
               loading={twitchCategoriesLoading}
             >{t('categoriesLoadButton')}</Button>
-          ) : (
-            <MultiSelect
-              searchable
-              limit={20}
-              data={formattedTwitchCategories}
-              comboboxProps={{ position: 'top', middlewares: { flip: false, shift: false } }}
-              placeholder={t('categoriesSearchPlaceholder')}
-              clearable
-              key={form.key('categories')}
-              {...form.getInputProps('categories')}
-            />
           )}
         </Box>
 
