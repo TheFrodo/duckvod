@@ -3,17 +3,14 @@ package http
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"regexp"
 	"strconv"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 	"github.com/zibbp/ganymede/ent"
 	"github.com/zibbp/ganymede/internal/archive"
-	"github.com/zibbp/ganymede/internal/config"
 	"github.com/zibbp/ganymede/internal/utils"
 )
 
@@ -33,16 +30,6 @@ type ArchiveVideoRequest struct {
 	Quality     utils.VodQuality `json:"quality" validate:"required,oneof=best 1440p 1080p 720p 480p 360p 160p audio"`
 	ArchiveChat bool             `json:"archive_chat"`
 	RenderChat  bool             `json:"render_chat"`
-}
-
-type ConvertTwitchChatRequest struct {
-	LiveChatPath      string `json:"live_chat_path"`
-	ChannelName       string `json:"channel_name"`
-	VideoID           string `json:"video_id"`
-	VideoExternalID   string `json:"video_external_id"`
-	ChannelID         int    `json:"channel_id"`
-	PreviousVideoID   string `json:"previous_video_id"`
-	FirstMessageEpoch string `json:"first_message_epoch"`
 }
 
 // CheckIDType checks if the provided ID is a video id (numeric) or clip (alphanumeric)
@@ -185,44 +172,4 @@ func (h *Handler) ArchiveVideo(c echo.Context) error {
 	}
 
 	return SuccessResponse(c, archiveResponse, "archive started")
-}
-
-// ConvertTwitchChat godoc
-//
-//	@Summary		Convert twitch live chat file
-//	@Description	Convert a twitch live chat file to TDL chat format (debug route)
-//	@Tags			archive
-//	@Accept			json
-//	@Produce		json
-//	@Param			body	body		ConvertTwitchChatRequest	true	"Convert chat"
-//	@Success		200		{object}	string
-//	@Failure		400		{object}	utils.ErrorResponse
-//	@Failure		500		{object}	utils.ErrorResponse
-//	@Router			/archive/convert-twitch-live-chat [post]
-//	@Security		ApiKeyAuth
-func (h *Handler) ConvertTwitchChat(c echo.Context) error {
-	body := new(ConvertTwitchChatRequest)
-	if err := c.Bind(body); err != nil {
-		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
-	}
-
-	epoch, err := strconv.Atoi(body.FirstMessageEpoch)
-	if err != nil {
-		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
-	}
-	epochMicroseconds := int64(epoch)
-	seconds := epochMicroseconds / 1_000_000
-	nanoseconds := (epochMicroseconds % 1_000_000) * 1_000
-
-	t := time.Unix(seconds, nanoseconds)
-
-	envConfig := config.GetEnvConfig()
-	outPath := fmt.Sprintf("%s/%s-chat-convert.json", envConfig.TempDir, body.VideoID)
-
-	err = utils.ConvertTwitchLiveChatToTDLChat(body.LiveChatPath, outPath, body.ChannelName, body.VideoID, body.VideoExternalID, body.ChannelID, t, body.PreviousVideoID, 0)
-	if err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, err.Error())
-	}
-
-	return c.NoContent(http.StatusOK)
 }
