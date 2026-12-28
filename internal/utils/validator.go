@@ -27,19 +27,13 @@ func (cv *CustomValidator) Validate(i interface{}) error {
 }
 
 func ValidateLogType(logType string) (string, error) {
-	if !IsValidLogType(logType) {
-		return "", fmt.Errorf("invalid log type: %s", logType)
-	}
-	return logType, nil
-}
-
-func IsValidLogType(logType string) bool {
+	// Return the allow-listed value rather than the caller's input.
 	for _, t := range allowedLogTypes {
 		if t == logType {
-			return true
+			return t, nil
 		}
 	}
-	return false
+	return "", fmt.Errorf("invalid log type: %s", logType)
 }
 
 func IsValidUUID(input string) (uuid.UUID, error) {

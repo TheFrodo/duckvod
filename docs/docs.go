@@ -381,57 +381,6 @@ const docTemplate = `{
                 }
             }
         },
-        "/archive/convert-twitch-live-chat": {
-            "post": {
-                "security": [
-                    {
-                        "ApiKeyAuth": []
-                    }
-                ],
-                "description": "Convert a twitch live chat file to TDL chat format (debug route)",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "archive"
-                ],
-                "summary": "Convert twitch live chat file",
-                "parameters": [
-                    {
-                        "description": "Convert chat",
-                        "name": "body",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/http.ConvertTwitchChatRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/utils.ErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/utils.ErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
         "/archive/video": {
             "post": {
                 "security": [
@@ -5715,12 +5664,14 @@ const docTemplate = `{
                             "type": "boolean"
                         },
                         "temp_dir_critical_threshold_gb": {
-                            "description": "Hard stop threshold in GB.",
-                            "type": "integer"
+                            "description": "Stop live captures below this much free space (GB).",
+                            "type": "integer",
+                            "minimum": 0
                         },
                         "temp_dir_warning_threshold_gb": {
-                            "description": "New archives are paused at or below the warning threshold so\nin-flight work can drain. Live captures are stopped at or below\nthe critical threshold to avoid corrupting them on a full disk.",
-                            "type": "integer"
+                            "description": "Pause new archives below this much free space (GB).",
+                            "type": "integer",
+                            "minimum": 0
                         }
                     }
                 },
@@ -7287,32 +7238,6 @@ const docTemplate = `{
                     "minLength": 8
                 },
                 "old_password": {
-                    "type": "string"
-                }
-            }
-        },
-        "http.ConvertTwitchChatRequest": {
-            "type": "object",
-            "properties": {
-                "channel_id": {
-                    "type": "integer"
-                },
-                "channel_name": {
-                    "type": "string"
-                },
-                "first_message_epoch": {
-                    "type": "string"
-                },
-                "live_chat_path": {
-                    "type": "string"
-                },
-                "previous_video_id": {
-                    "type": "string"
-                },
-                "video_external_id": {
-                    "type": "string"
-                },
-                "video_id": {
                     "type": "string"
                 }
             }

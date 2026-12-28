@@ -160,3 +160,50 @@ func TestGetTotalSpaceOfDirectory_NonExistent(t *testing.T) {
 		t.Error("expected error for non-existent directory, got nil")
 	}
 }
+
+func TestReadLastLines(t *testing.T) {
+	t.Parallel()
+
+	long := strings.Repeat("x", tailChunkSize)
+	tests := []struct {
+		name    string
+		content string
+		lines   int
+		want    string
+	}{
+		{"empty file", "", 2, ""},
+		{"zero lines", "a\nb\n", 0, ""},
+		{"fewer lines than requested", "a\nb\n", 5, "a\nb\n"},
+		{"trailing newline", "a\nb\nc\n", 2, "b\nc\n"},
+		{"no trailing newline", "a\nb\nc", 2, "b\nc"},
+		{"blank last line", "a\nb\n\n", 2, "b\n\n"},
+		{"carriage returns", "1%\r2%\r3%\r", 2, "2%\n3%\n"},
+		{"lines spanning chunks", "a\n" + long + "\n" + long + "\n", 2, long + "\n" + long + "\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			// Shell metacharacters in the path must be treated literally.
+			path := filepath.Join(t.TempDir(), "log $(exit 1); 'file.log")
+			if err := os.WriteFile(path, []byte(tt.content), 0o644); err != nil {
+				t.Fatalf("failed to write log file: %v", err)
+			}
+			got, err := ReadLastLines(path, tt.lines)
+			if err != nil {
+				t.Fatalf("ReadLastLines returned error: %v", err)
+			}
+			if string(got) != tt.want {
+				t.Fatalf("got %d bytes, want %d bytes", len(got), len(tt.want))
+			}
+		})
+	}
+}
+
+func TestReadLastLinesMissingFile(t *testing.T) {
+	t.Parallel()
+
+	_, err := ReadLastLines(filepath.Join(t.TempDir(), "missing.log"), 2)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected not exist error, got %v", err)
+	}
+}

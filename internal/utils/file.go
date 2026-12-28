@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 
 	"github.com/rs/zerolog/log"
@@ -455,15 +454,65 @@ func DeleteFile(path string) error {
 	return nil
 }
 
+const tailChunkSize = 32 * 1024
+
+// ReadLastLines returns the last lines of a file. Carriage returns count as
+// line breaks so progress output from external tools is split into lines.
 func ReadLastLines(path string, lines int) ([]byte, error) {
-	cmd := fmt.Sprintf("cat %s | tr '\\r' '\\n' | tail -n %d", path, lines)
-	c := exec.Command("bash", "-c", cmd)
-	out, err := c.Output()
-	if err != nil {
-		log.Error().Err(err).Msgf("error reading last lines: %v - supplied path: %s", err, path)
-		return nil, fmt.Errorf("error reading last lines: %v - supplied path: %s", err, path)
+	if lines <= 0 {
+		return nil, nil
 	}
-	return out, nil
+
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, fmt.Errorf("error opening file to read last lines: %w", err)
+	}
+	defer func() {
+		if err := file.Close(); err != nil {
+			log.Debug().Err(err).Msg("error closing file")
+		}
+	}()
+
+	info, err := file.Stat()
+	if err != nil {
+		return nil, fmt.Errorf("error getting file info to read last lines: %w", err)
+	}
+
+	start, err := lastLinesOffset(file, info.Size(), lines)
+	if err != nil {
+		return nil, fmt.Errorf("error finding last lines: %w", err)
+	}
+
+	out, err := io.ReadAll(io.NewSectionReader(file, start, info.Size()-start))
+	if err != nil {
+		return nil, fmt.Errorf("error reading last lines: %w", err)
+	}
+	return bytes.ReplaceAll(out, []byte{'\r'}, []byte{'\n'}), nil
+}
+
+// lastLinesOffset scans backwards so large logs are not read in full.
+func lastLinesOffset(reader io.ReaderAt, size int64, lines int) (int64, error) {
+	buf := make([]byte, tailChunkSize)
+	for end := size; end > 0; {
+		start := max(end-tailChunkSize, 0)
+		chunk := buf[:end-start]
+		if n, err := reader.ReadAt(chunk, start); n < len(chunk) {
+			return 0, err
+		}
+		for i := len(chunk) - 1; i >= 0; i-- {
+			offset := start + int64(i)
+			// A break at the end of the file terminates the last line.
+			if (chunk[i] != '\n' && chunk[i] != '\r') || offset == size-1 {
+				continue
+			}
+			lines--
+			if lines == 0 {
+				return offset + 1, nil
+			}
+		}
+		end = start
+	}
+	return 0, nil
 }
 
 func FileExists(filename string) bool {

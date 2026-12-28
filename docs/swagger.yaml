@@ -352,13 +352,12 @@ definitions:
             description: Pause new archives when the temp directory is low on space.
             type: boolean
           temp_dir_critical_threshold_gb:
-            description: Hard stop threshold in GB.
+            description: Stop live captures below this much free space (GB).
+            minimum: 0
             type: integer
           temp_dir_warning_threshold_gb:
-            description: |-
-              New archives are paused at or below the warning threshold so
-              in-flight work can drain. Live captures are stopped at or below
-              the critical threshold to avoid corrupting them on a full disk.
+            description: Pause new archives below this much free space (GB).
+            minimum: 0
             type: integer
         type: object
       experimental:
@@ -1453,23 +1452,6 @@ definitions:
     - confirm_new_password
     - new_password
     - old_password
-    type: object
-  http.ConvertTwitchChatRequest:
-    properties:
-      channel_id:
-        type: integer
-      channel_name:
-        type: string
-      first_message_epoch:
-        type: string
-      live_chat_path:
-        type: string
-      previous_video_id:
-        type: string
-      video_external_id:
-        type: string
-      video_id:
-        type: string
     type: object
   http.CreateApiKeyRequest:
     properties:
@@ -2852,38 +2834,6 @@ paths:
       security:
       - ApiKeyAuth: []
       summary: Archive a twitch channel
-      tags:
-      - archive
-  /archive/convert-twitch-live-chat:
-    post:
-      consumes:
-      - application/json
-      description: Convert a twitch live chat file to TDL chat format (debug route)
-      parameters:
-      - description: Convert chat
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/http.ConvertTwitchChatRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            type: string
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/utils.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/utils.ErrorResponse'
-      security:
-      - ApiKeyAuth: []
-      summary: Convert twitch live chat file
       tags:
       - archive
   /archive/video:
